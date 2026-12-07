@@ -20,21 +20,32 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Gradle kur (önbellekli)
+      - name: Gradle 8.9 kur (gradlew gerekmez)
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
 
       - name: Android SDK lisanslarını kabul et
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
-      - name: gradlew'e çalıştırma izni ver
-        run: chmod +x ./gradlew
+      - name: Proje klasörünü bul
+        id: proj
+        run: |
+          f=$(find . -name settings.gradle.kts -not -path "./.git/*" | head -n 1)
+          if [ -z "$f" ]; then
+            echo "settings.gradle.kts bulunamadı. Dosyalar eksik yüklenmiş:"
+            ls -la
+            exit 1
+          fi
+          echo "dir=$(dirname "$f")" >> "$GITHUB_OUTPUT"
 
       - name: Debug APK derle
-        run: ./gradlew assembleDebug --stacktrace
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: gradle assembleDebug --stacktrace
 
       - name: APK'yı yükle
         uses: actions/upload-artifact@v4
         with:
           name: AIGameMode-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ steps.proj.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
