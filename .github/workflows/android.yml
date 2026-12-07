@@ -3,7 +3,6 @@ name: Android APK
 on:
   push:
     branches: [ "main", "master" ]
-  pull_request:
   workflow_dispatch:   # Actions sekmesinden elle de başlatılabilir
 
 jobs:
@@ -13,6 +12,31 @@ jobs:
     steps:
       - name: Kodu çek
         uses: actions/checkout@v4
+
+      - name: ZIP dosyasını aç
+        id: unzip
+        run: |
+          z=$(find . -maxdepth 3 -iname "*.zip" -not -path "./.git/*" | head -n 1)
+          if [ -z "$z" ]; then
+            echo "Repoda .zip dosyası yok; klasör olarak yüklenmiş olabilir, doğrudan aranacak."
+            echo "root=." >> "$GITHUB_OUTPUT"
+          else
+            echo "Bulunan zip: $z"
+            mkdir -p "$RUNNER_TEMP/src"
+            unzip -q -o "$z" -d "$RUNNER_TEMP/src"
+            echo "root=$RUNNER_TEMP/src" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Proje klasörünü bul
+        id: proj
+        run: |
+          f=$(find "${{ steps.unzip.outputs.root }}" -name settings.gradle.kts -not -path "*/.git/*" | head -n 1)
+          if [ -z "$f" ]; then
+            echo "settings.gradle.kts bulunamadı. İçerik:"
+            ls -laR "${{ steps.unzip.outputs.root }}" | head -n 60
+            exit 1
+          fi
+          echo "dir=$(dirname "$f")" >> "$GITHUB_OUTPUT"
 
       - name: JDK 17 kur
         uses: actions/setup-java@v4
@@ -27,17 +51,6 @@ jobs:
 
       - name: Android SDK lisanslarını kabul et
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-
-      - name: Proje klasörünü bul
-        id: proj
-        run: |
-          f=$(find . -name settings.gradle.kts -not -path "./.git/*" | head -n 1)
-          if [ -z "$f" ]; then
-            echo "settings.gradle.kts bulunamadı. Dosyalar eksik yüklenmiş:"
-            ls -la
-            exit 1
-          fi
-          echo "dir=$(dirname "$f")" >> "$GITHUB_OUTPUT"
 
       - name: Debug APK derle
         working-directory: ${{ steps.proj.outputs.dir }}
